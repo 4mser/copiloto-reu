@@ -1,0 +1,15 @@
+{
+  "_nota": "Copie este archivo como ajustes.json y deje solo lo que quiera cambiar. Los flags de la línea de comandos mandan sobre este archivo.",
+  "nombre": "Usuario",
+  "tipo": "Entrevista técnica en español",
+  "modelo": "sonnet",
+  "modelo-profundo": "opus",
+  "pausa": 0.7,
+  "max-espera": 6.0,
+  "corte-ms": 350,
+  "max-ms": 7000,
+  "factor-voz": 2.5,
+  "whisper": "turbo",
+  "beam": 5,
+  "ventana": "900x560+40+60"
+}

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Arquitectura copiloto</title>
+<style>
+  body{margin:0;background:#0b0f14;font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;}
+  svg text{font-family:inherit}
+</style></head><body>
+<svg width="1600" height="980" viewBox="0 0 1600 980" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/></marker>
+    <filter id="br"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <style>
+      .t{fill:#e6edf3;font-size:20px;font-weight:650}
+      .s{fill:#9da7b3;font-size:15px}
+      .x{fill:#c9d1d9;font-size:14px}
+      .e{fill:#8b949e;font-size:13px;font-style:italic}
+      .ln{stroke:#8b949e;stroke-width:2;fill:none;marker-end:url(#fl)}
+      .dash{stroke-dasharray:6 6}
+    </style>
+  </defs>
+
+  <text x="60" y="62" fill="#e6edf3" font-size="34" font-weight="700">Copiloto de reunión en vivo</text>
+  <text x="60" y="94" class="s" font-size="17">La entrevista corre en el PC · este Mac escucha, transcribe en local y sugiere respuestas en dos capas</text>
+
+  <!-- Zonas -->
+  <rect x="40" y="130" width="250" height="330" rx="18" fill="#11161d" stroke="#2a313c"/>
+  <text x="60" y="160" class="e">PC de la entrevista</text>
+  <rect x="330" y="130" width="1230" height="800" rx="18" fill="#0f141b" stroke="#2a313c"/>
+  <text x="350" y="160" class="e">MacBook Pro M5 Pro · todo corre en localhost</text>
+  <rect x="1060" y="180" width="480" height="560" rx="16" fill="none" stroke="#a371f7" stroke-opacity=".35" class="dash"/>
+  <text x="1080" y="206" class="e" fill="#a371f7">Claude · cuenta de Claude Code (sin API key)</text>
+
+  <!-- PC -->
+  <rect x="65" y="190" width="200" height="110" rx="14" fill="#1a2230" stroke="#6e7681"/>
+  <text x="85" y="226" class="t">Teams</text>
+  <text x="85" y="252" class="s">entrevistadores</text>
+  <text x="85" y="274" class="s">hablando rápido</text>
+  <rect x="65" y="330" width="200" height="100" rx="14" fill="#1a2230" stroke="#6e7681"/>
+  <text x="85" y="366" class="t">Parlantes</text>
+  <text x="85" y="392" class="s">sin audífonos</text>
+  <path class="ln" d="M165,300 V326"/>
+
+  <!-- Audio por el aire -->
+  <path d="M265,380 C300,380 320,300 372,300" stroke="#3fb950" stroke-width="3" fill="none" stroke-dasharray="3 7" stroke-linecap="round" marker-end="url(#fl)"/>
+  <text x="60" y="490" class="e" fill="#3fb950">audio por el aire → micrófono del Mac</text>
+
+  <!-- 1 Captura -->
+  <g filter="url(#br)"><rect x="375" y="200" width="300" height="200" rx="14" fill="#0f2a1a" stroke="#3fb950" stroke-width="2"/></g>
+  <text x="395" y="236" class="t">1 · Micrófono + cortes</text>
+  <text x="395" y="262" class="s">ffmpeg 16 kHz · trozos de 30 ms</text>
+  <text x="395" y="292" class="x">• piso de ruido adaptativo</text>
+  <text x="395" y="314" class="x">• corta en pausas de 350 ms</text>
+  <text x="395" y="336" class="x">• máx. 7 s: corta en el punto</text>
+  <text x="411" y="356" class="x">más bajo (habla sin pausa)</text>
+  <text x="395" y="384" class="e">--corte-ms --max-ms --umbral</text>
+
+  <!-- 2 Whisper -->
+  <g filter="url(#br)"><rect x="375" y="450" width="300" height="200" rx="14" fill="#0f2a1a" stroke="#3fb950" stroke-width="2"/></g>
+  <text x="395" y="486" class="t">2 · whisper-server</text>
+  <text x="395" y="512" class="s">large-v3-turbo · Metal · beam 5</text>
+  <text x="395" y="542" class="x">• modelo siempre cargado</text>
+  <text x="395" y="564" class="x">• prompt: tipo + vocabulario</text>
+  <text x="411" y="584" class="x">+ última frase dicha</text>
+  <text x="395" y="606" class="x">• ~0,35 s por trozo de 7 s</text>
+  <text x="395" y="634" class="e">--whisper turbo|grande --beam</text>
+  <path class="ln" d="M525,400 V446"/>
+
+  <!-- 3 Orquestador -->
+  <g filter="url(#br)"><rect x="730" y="320" width="290" height="300" rx="14" fill="#0d2238" stroke="#58a6ff" stroke-width="2"/></g>
+  <text x="750" y="356" class="t">3 · copiloto.py</text>
+  <text x="750" y="382" class="s">orquestador · Python</text>
+  <text x="750" y="414" class="x">• limpia ecos y repeticiones</text>
+  <text x="750" y="438" class="x">• dispara el análisis cuando:</text>
+  <text x="766" y="460" class="x">pausa de 0,7 s, o</text>
+  <text x="766" y="482" class="x">6 s de habla sin parar</text>
+  <text x="750" y="506" class="x">• arma el prompt: contexto,</text>
+  <text x="766" y="528" class="x">dossier, transcripción,</text>
+  <text x="766" y="550" class="x">respuestas ya dadas</text>
+  <text x="750" y="600" class="e">--pausa --max-espera</text>
+  <path class="ln" d="M675,550 C705,550 700,470 726,470"/>
+  <text x="690" y="530" class="e">texto</text>
+
+  <!-- Contexto -->
+  <rect x="730" y="680" width="290" height="200" rx="14" fill="#2a1f0b" stroke="#d29922" stroke-width="2"/>
+  <text x="750" y="716" class="t">Contexto preparado</text>
+  <text x="750" y="746" class="x">• contexto.md (tema, postura,</text>
+  <text x="766" y="768" class="x">datos, vocabulario)</text>
+  <text x="750" y="792" class="x">• material/ (.md .txt .csv)</text>
+  <text x="750" y="816" class="x">• _dossier.md: preguntas</text>
+  <text x="766" y="838" class="x">probables y respuestas</text>
+  <path class="ln" d="M875,680 V624"/>
+  <path class="ln dash" d="M730,760 C600,760 560,700 560,654"/>
+  <text x="560" y="790" class="e">vocabulario → whisper</text>
+
+  <!-- Claude -->
+  <g filter="url(#br)"><rect x="1090" y="230" width="420" height="170" rx="14" fill="#241536" stroke="#a371f7" stroke-width="2"/></g>
+  <text x="1110" y="266" class="t">3a · Capa rápida · Sonnet</text>
+  <text x="1110" y="292" class="s">esfuerzo bajo · streaming palabra a palabra</text>
+  <text x="1110" y="322" class="x">• decide si hay pregunta (o «NADA»)</text>
+  <text x="1110" y="344" class="x">• respuesta corta para decir en voz alta</text>
+  <text x="1110" y="378" class="e">primeras palabras ~2 s · completa 4-6 s</text>
+
+  <g filter="url(#br)"><rect x="1090" y="440" width="420" height="170" rx="14" fill="#241536" stroke="#a371f7" stroke-width="2"/></g>
+  <text x="1110" y="476" class="t">3b · Capa estudiada · Opus</text>
+  <text x="1110" y="502" class="s">esfuerzo medio · arranca con la pregunta</text>
+  <text x="1110" y="532" class="x">• mejor argumento + repregunta</text>
+  <text x="1110" y="554" class="x">• se cancela si la rápida dice «NADA»</text>
+  <text x="1110" y="588" class="e">completa ~10-14 s</text>
+  <path class="ln" d="M1300,400 V436"/>
+  <text x="1310" y="424" class="e">pregunta detectada</text>
+
+  <path class="ln" d="M1020,420 C1060,420 1050,315 1086,315"/>
+
+  <rect x="1090" y="640" width="420" height="80" rx="14" fill="#241536" stroke="#a371f7" stroke-opacity=".6"/>
+  <text x="1110" y="672" class="t">0 · Antes: --preparar · Opus</text>
+  <text x="1110" y="700" class="s">esfuerzo alto · escribe el dossier</text>
+  <path class="ln dash" d="M1090,690 C1060,690 1050,780 1024,780"/>
+
+  <!-- Pantalla -->
+  <g filter="url(#br)"><rect x="1090" y="770" width="420" height="140" rx="14" fill="#0d2238" stroke="#58a6ff" stroke-width="2"/></g>
+  <text x="1110" y="806" class="t">4 · Pantalla localhost:8765</text>
+  <text x="1110" y="834" class="x">transcripción | tarjetas: rápida + estudiada</text>
+  <text x="1110" y="858" class="x">espacio = responder lo último · caja = pregunta</text>
+  <text x="1110" y="890" class="e">registro completo en sesiones/</text>
+  <path d="M1530,315 C1580,315 1580,800 1514,820" stroke="#8b949e" stroke-width="2" fill="none" marker-end="url(#fl)"/>
+  <path d="M1510,525 C1555,525 1555,800 1514,830" stroke="#8b949e" stroke-width="2" fill="none"/>
+  <text x="1578" y="600" class="e" transform="rotate(90 1578 600)">en vivo (SSE)</text>
+
+  <!-- Leyenda -->
+  <g transform="translate(60,560)">
+    <text x="0" y="0" class="e">Leyenda</text>
+    <rect x="0" y="16" width="18" height="18" rx="4" fill="#0f2a1a" stroke="#3fb950"/><text x="28" y="31" class="x">local, audio</text>
+    <rect x="0" y="46" width="18" height="18" rx="4" fill="#0d2238" stroke="#58a6ff"/><text x="28" y="61" class="x">local, app</text>
+    <rect x="0" y="76" width="18" height="18" rx="4" fill="#2a1f0b" stroke="#d29922"/><text x="28" y="91" class="x">material suyo</text>
+    <rect x="0" y="106" width="18" height="18" rx="4" fill="#241536" stroke="#a371f7"/><text x="28" y="121" class="x">nube (Claude)</text>
+    <text x="0" y="166" class="e">El audio nunca sale del Mac:</text>
+    <text x="0" y="186" class="e">a Claude solo va texto.</text>
+  </g>
+</svg>
+</body></html>

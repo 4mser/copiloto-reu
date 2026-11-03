@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teleprompter</title>
+<style>
+  :root { --bg:#000; --txt:#f5f5f5; --tenue:#7d8590; --acento:#58a6ff; --ok:#3fb950; --aviso:#e3b341; --tam:30px; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt);
+              font-family:-apple-system,"SF Pro Display",system-ui,sans-serif; overflow:hidden; }
+  #escena { position:absolute; inset:0 0 40px 0; display:flex; flex-direction:column; justify-content:center;
+            align-items:center; padding:18px 28px; }
+  #caja { width:100%; max-width:1300px; opacity:1; transition:opacity .25s ease; }
+  #caja.oculta { opacity:0; }
+  #pregunta { color:var(--tenue); font-size:calc(var(--tam) * .45); margin-bottom:.9em; line-height:1.3; }
+  #respuesta { font-size:var(--tam); line-height:1.32; font-weight:600; letter-spacing:-.01em; }
+  #apoyo { color:#aab3bd; font-size:calc(var(--tam) * .42); margin-top:1em; line-height:1.4; }
+  #apoyo div { margin:.25em 0; }
+  #estudiada { margin-top:1.2em; padding-top:.9em; border-top:1px solid #2a313c; display:none; }
+  #estudiada .etq { color:var(--ok); font-size:calc(var(--tam) * .3); letter-spacing:.12em; text-transform:uppercase; margin-bottom:.4em; }
+  #estudiada .txt { font-size:calc(var(--tam) * .66); line-height:1.36; color:#dfe6ee; }
+  #estudiada .ap { color:#9aa4ae; font-size:calc(var(--tam) * .38); margin-top:.6em; line-height:1.4; }
+  #vacio { color:#3a414b; font-size:20px; text-align:center; }
+  #barra { position:absolute; left:0; right:0; bottom:0; height:40px; display:flex; align-items:center; gap:12px;
+           padding:0 14px; border-top:1px solid #161b22; color:var(--tenue); font-size:13px; }
+  .punto { width:11px; height:11px; border-radius:50%; background:var(--ok); flex:none; }
+  body.pensando .punto { background:var(--aviso); animation:lat .7s infinite alternate; }
+  body.pausado .punto { background:#6e7681; }
+  @keyframes lat { to { opacity:.25; } }
+  #oido { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#4d5560; direction:rtl; text-align:left; }
+  #oido span { direction:ltr; unicode-bidi:bidi-override; }
+  #pos { font-variant-numeric:tabular-nums; }
+  #ayuda { color:#3a414b; font-size:12px; }
+  @media (max-width: 900px) { #ayuda { display:none; } }
+  #trans { position:absolute; top:0; right:0; bottom:40px; width:min(360px,40vw); background:#0b0f14;
+           border-left:1px solid #161b22; padding:16px; overflow-y:auto; font-size:14px; color:#9aa4ae; display:none; }
+  #trans p { margin:0 0 8px; } #trans .t { color:#4d5560; margin-right:6px; }
+  body.con-trans #trans { display:block; } body.con-trans #escena { right:min(360px,40vw); }
+  #preg { position:absolute; left:50%; bottom:52px; transform:translateX(-50%); width:min(800px,90vw); display:none; }
+  #preg input { width:100%; padding:14px 16px; font-size:18px; background:#0b0f14; color:#fff;
+                border:1px solid var(--acento); border-radius:10px; outline:none; }
+  body.preguntando #preg { display:block; }
+</style>
+</head>
+<body>
+<div id="escena">
+  <div id="caja">
+    <div id="vacio">Escuchando… la respuesta aparecerá aquí completa.</div>
+    <div id="pregunta"></div>
+    <div id="respuesta"></div>
+    <div id="apoyo"></div>
+    <div id="estudiada"><div class="etq">Versión estudiada</div><div class="txt"></div><div class="ap"></div></div>
+  </div>
+</div>
+<div id="trans"></div>
+<form id="preg"><input id="q" placeholder="Pregunta directa a Claude · Enter para enviar · Esc para cerrar" autocomplete="off"></form>
+<div id="barra">
+  <div class="punto"></div>
+  <div id="estado">Escuchando</div>
+  <div id="oido"><span></span></div>
+  <div id="pos"></div>
+  <div id="ayuda">espacio responder · ← → · P preguntar · T texto · + − · S pausa</div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const tarjetas = new Map();   // id -> respuesta final (+ estudiada)
+let orden = [], idx = -1, siguiendo = true;
+let tam = 30; try { tam = parseFloat(localStorage.getItem('tp-tam')) || 30; } catch(e) {}
+
+function aplicarTam(){ document.documentElement.style.setProperty('--tam', tam + 'px'); try{localStorage.setItem('tp-tam', tam)}catch(e){} ajustar(); }
+// Achica la letra si la respuesta no cabe en pantalla
+function ajustar(){
+  const esc = $('#escena'), caja = $('#caja'); let t = tam;
+  document.documentElement.style.setProperty('--tam', t + 'px');
+  while (caja.scrollHeight > esc.clientHeight - 30 && t > 16) { t -= 2; document.documentElement.style.setProperty('--tam', t + 'px'); }
+}
+function viñetas(txt){ return (txt||'').split(/\s*·\s*/).filter(Boolean).map(x => `<div>· ${x.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>`).join(''); }
+
+function mostrar(i, animar=true){
+  if (i < 0 || i >= orden.length) return;
+  idx = i; const r = tarjetas.get(orden[i]);
+  const pintar = () => {
+    $('#vacio').style.display = 'none';
+    $('#pregunta').textContent = r.pregunta || '';
+    $('#respuesta').textContent = r.respuesta || '';
+    $('#apoyo').innerHTML = viñetas(r.apoyo);
+    const e = r.estudiada, es = $('#estudiada');
+    if (e) { es.style.display = 'block'; es.querySelector('.txt').textContent = e.respuesta;
+             es.querySelector('.ap').innerHTML = viñetas(e.apoyo); }
+    else es.style.display = 'none';
+    $('#pos').textContent = `${i+1}/${orden.length}` + (siguiendo ? '' : ' · fijado');
+    ajustar(); $('#caja').classList.remove('oculta');
+  };
+  if (animar) { $('#caja').classList.add('oculta'); setTimeout(pintar, 200); } else pintar();
+}
+
+function nueva(r){                       // solo respuestas COMPLETAS
+  if (r.parcial) return;
+  const ya = tarjetas.get(r.id);
+  tarjetas.set(r.id, Object.assign(ya || {}, r));
+  if (!ya) orden.push(r.id);
+  if (siguiendo) mostrar(orden.length - 1, !ya); else $('#pos').textContent = `${idx+1}/${orden.length} · fijado · hay nuevas (→)`;
+}
+function estudiada(e){
+  const r = tarjetas.get(e.id); if (!r) return;
+  r.estudiada = e;
+  if (orden[idx] === e.id) {          // se agrega abajo, sin mover lo que se está leyendo
+    const es = $('#estudiada'); es.style.display = 'block';
+    es.querySelector('.txt').textContent = e.respuesta; es.querySelector('.ap').innerHTML = viñetas(e.apoyo); ajustar();
+  }
+}
+function oido(s){ $('#oido span').textContent = ' ' + s.texto;
+  $('#trans').insertAdjacentHTML('beforeend', `<p><span class="t">${s.t}</span></p>`); $('#trans').lastChild.append(s.texto);
+  $('#trans').scrollTop = $('#trans').scrollHeight; }
+
+fetch('/estado').then(r=>r.json()).then(d=>{
+  d.segmentos.forEach(oido);
+  d.respuestas.forEach(r => { tarjetas.set(r.id, r); orden.push(r.id); });
+  if (orden.length) mostrar(orden.length-1, false);
+  document.body.classList.toggle('pausado', d.pausado);
+});
+const estatico = location.search.includes('estatico');
+const ev = estatico ? new EventTarget() : new EventSource('/eventos');
+ev.addEventListener('segmento', e => oido(JSON.parse(e.data)));
+ev.addEventListener('respuesta', e => nueva(JSON.parse(e.data)));
+ev.addEventListener('estudiada', e => estudiada(JSON.parse(e.data)));
+ev.addEventListener('pensando', e => { const on = JSON.parse(e.data).on;
+  document.body.classList.toggle('pensando', on); $('#estado').textContent = on ? 'Preparando respuesta…' : 'Escuchando'; });
+ev.addEventListener('estado', e => $('#estado').textContent = JSON.parse(e.data).msg);
+ev.onerror = () => $('#estado').textContent = 'Sin conexión con el copiloto';
+
+const post = (u, b) => fetch(u, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b||{})}).then(r=>r.json());
+$('#preg').onsubmit = e => { e.preventDefault(); const q = $('#q').value.trim(); if (q) post('/preguntar', {q});
+  $('#q').value=''; document.body.classList.remove('preguntando'); $('#q').blur(); siguiendo = true; };
+document.addEventListener('keydown', e => {
+  if (document.activeElement === $('#q')) { if (e.key === 'Escape') { document.body.classList.remove('preguntando'); $('#q').blur(); } return; }
+  const k = e.key.toLowerCase();
+  if (e.code === 'Space') { e.preventDefault(); post('/preguntar', {}); siguiendo = true; }
+  else if (e.key === 'ArrowLeft') { siguiendo = false; mostrar(Math.max(0, idx-1)); }
+  else if (e.key === 'ArrowRight') { const n = Math.min(orden.length-1, idx+1); siguiendo = n === orden.length-1; mostrar(n); }
+  else if (k === 'p') { e.preventDefault(); document.body.classList.add('preguntando'); $('#q').focus(); }
+  else if (k === 't') { document.body.classList.toggle('con-trans'); ajustar(); }
+  else if (e.key === '+' || e.key === '=') { tam = Math.min(80, tam + 2); aplicarTam(); }
+  else if (e.key === '-') { tam = Math.max(18, tam - 2); aplicarTam(); }
+  else if (k === 's') post('/pausa').then(d => { document.body.classList.toggle('pausado', d.pausado); $('#estado').textContent = d.pausado ? 'Análisis en pausa' : 'Escuchando'; });
+});
+window.addEventListener('resize', ajustar);
+aplicarTam();
+</script>
+</body>
+</html>

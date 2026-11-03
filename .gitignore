@@ -1,0 +1,11 @@
+# datos personales de cada reunión
+ajustes.json
+material/*
+!material/.gitkeep
+sesiones/*
+!sesiones/.gitkeep
+# modelos y perfil de la ventana
+modelos/
+.ventana/
+__pycache__/
+.DS_Store
