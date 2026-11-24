@@ -182,7 +182,14 @@ def hilo_whisper(est: Estado):
     mic = f":{a.mic if a.mic is not None else '0'}"
     entrada = ["-re", "-i", a.archivo] if a.archivo else ["-f", "avfoundation", "-i", mic]
     ff = ["ffmpeg", "-loglevel", "error", *entrada, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
-    est.proc = subprocess.Popen(ff, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if a.oido:
+        # Audio de la reunión (la app) + micrófono, y capturas de su ventana, con oido/
+        ff = [str(BASE / "oido" / "oido"), "--app", a.oido]
+        if a.imagenes:
+            ff += ["--frames", a.imagenes]
+        if not a.con_mic:
+            ff += ["--sin-mic"]
+    est.proc = subprocess.Popen(ff, stdout=subprocess.PIPE, stderr=None if a.oido else subprocess.DEVNULL)
     est.emitir("estado", {"msg": "Escuchando"})
     print("Escuchando.")
 
@@ -538,6 +545,12 @@ def main():
     ap.add_argument("--modelo-profundo", default="opus", help="modelo de la capa estudiada y del dossier")
     ap.add_argument("--sin-profundo", dest="profundo", action="store_false",
                     help="solo capa rápida (menos consumo)")
+    ap.add_argument("--oido", default=None,
+                    help="escucha la app de la reunión (bundle id, p. ej. com.google.Chrome) + micrófono con oido/")
+    ap.add_argument("--con-mic", action="store_true", help="con --oido: suma también el micrófono (por defecto solo el audio de la reunión)")
+    ap.add_argument("--imagenes", default=None, help="con --oido: carpeta donde guardar capturas de la ventana")
+    ap.add_argument("--solo-transcribir", action="store_true",
+                    help="solo escucha y transcribe (para AGP Studio): sin análisis con Claude ni ventana")
     ap.add_argument("--preparar", action="store_true",
                     help="estudia contexto.md + material/ y deja material/_dossier.md (correr antes)")
     ap.add_argument("--nombre", default=os.environ.get("COPILOTO_NOMBRE", "Usuario"),
@@ -580,14 +593,15 @@ def main():
     est = Estado(args)
     Handler.est = est
     threading.Thread(target=hilo_whisper, args=(est,), daemon=True).start()
-    threading.Thread(target=hilo_analisis, args=(est,), daemon=True).start()
+    if not args.solo_transcribir:
+        threading.Thread(target=hilo_analisis, args=(est,), daemon=True).start()
 
     srv = ThreadingHTTPServer(("127.0.0.1", PUERTO), Handler)
     url = f"http://localhost:{PUERTO}"
     print(f"Copiloto escuchando. Pantalla: {url}")
     print(f"Contexto cargado: {len(est.contexto)} caracteres. Transcripción: {est.archivo}")
     print(f"Vocabulario para whisper: {est.vocab or '(vacío: agréguelo en contexto.md)'}")
-    if not args.sin_navegador:
+    if not args.sin_navegador and not args.solo_transcribir:
         threading.Timer(1.0, lambda: abrir_ventana(url, args.ventana)).start()
     try:
         srv.serve_forever()

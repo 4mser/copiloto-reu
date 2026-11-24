@@ -9,3 +9,5 @@ modelos/
 .ventana/
 __pycache__/
 .DS_Store
+# binario compilado de oido (se arma desde oido/main.swift)
+oido/oido
