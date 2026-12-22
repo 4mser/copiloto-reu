@@ -164,7 +164,7 @@ let output = Output(mixer: mixer)
 
 Task {
   do {
-    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
     guard let display = content.displays.first else { log("no hay pantalla"); exit(1) }
     let apps = content.applications.filter { $0.bundleIdentifier == appId }
     if apps.isEmpty { log("\(appId) no está abierto: solo se escuchará el micrófono") }
